@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Attentes en direct</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c1230);--ink:light-dark(#2a1840,#f8eefa);--soft:light-dark(#6a5880,#c5b3d6);--field:light-dark(#fde3ec,#38204f);--main:light-dark(#b3205f,#ff9cc2);--on:light-dark(#fff,#2a1033)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--main);color:var(--on);padding:18px 16px}h1{font-size:28px;margin:0;line-height:1.1}main{max-width:760px;margin:auto;padding:16px}h2{font-size:22px;margin:24px 0 8px}
+button{font:600 16px system-ui;min-height:44px;border:0;border-radius:12px;background:var(--field);color:inherit;padding:8px 12px;cursor:pointer}button[aria-pressed=true]{background:var(--main);color:var(--on)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.r{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;border-bottom:1px solid var(--field);min-height:56px}
+.r button{background:none;font-size:24px;padding:0;color:var(--main)}.r b{font-size:20px}.off{opacity:.55}.s{border-bottom:1px solid var(--field);padding:10px 0}.s span,.soft{display:block;color:var(--soft);font-size:15px}a{color:var(--main)}
+</style></head><body>
+<header><h1>Attentes en direct</h1><div id="info" role="status">Chargement…</div></header>
+<main><div class="seg"><button data-p="0">Parc Disneyland</button><button data-p="1">Adventure World</button></div><h2>Attractions</h2><div id="rides"></div><h2>Spectacles à venir aujourd'hui</h2><div id="shows"></div>
+<p class="soft">Étoile : garder une attraction en haut de la liste. Données : <a href="https://themeparks.wiki">ThemeParks.wiki</a>. Page personnelle, sans lien avec Disney.</p></main>
+<script>
+{
+const PARKS=["dae968d5-630d-4719-8b06-3d107e944401","ca888437-ebb4-4d50-aed2-d227f7096968"],$=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"); // les textes du site externe ne sont jamais du HTML
+let stars=[],data=[null,null],at=[0,0],park=0,err=false;
+try{stars=JSON.parse(localStorage.getItem("stars"))||[]}catch{}
+const heure=d=>new Date(d).toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"});
+function draw(){
+  document.querySelectorAll("[data-p]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.p===park));
+  $("info").textContent=(at[park]?"Relevé de "+heure(at[park]):"Chargement…")+(err?" (pas de réseau, nouvel essai dans 1 min)":"");
+  const d=data[park]||[];
+  const w=e=>e.status==="OPERATING"?e.queue?.STANDBY?.waitTime??998:999,st=e=>stars.includes(e.id);
+  $("rides").innerHTML=d.filter(e=>e.entityType==="ATTRACTION").sort((a,b)=>st(b)-st(a)||w(a)-w(b)).map(e=>`<div class="r ${w(e)===999?"off":""}"><button data-s="${esc(e.id)}" aria-label="Favori ${esc(e.name)}" aria-pressed="false">${st(e)?"★":"☆"}</button><span>${esc(e.name)}</span><b>${w(e)===999?(e.status==="DOWN"?"En panne":"Fermée"):w(e)===998?"Ouverte":esc(w(e))+" min"}</b></div>`).join("");
+  $("shows").innerHTML=d.filter(e=>e.entityType==="SHOW").map(e=>({n:e.name,t:(e.showtimes||[]).filter(x=>Date.parse(x.startTime)>Date.now()).map(x=>heure(x.startTime))})).filter(x=>x.t.length).sort((a,b)=>a.t[0]<b.t[0]?-1:1).map(x=>`<div class="s">${esc(x.n)}<span>${esc(x.t.join(", "))}</span></div>`).join("")||'<p class="soft">Plus de séance annoncée.</p>'}
+async function load(){
+  try{const all=await Promise.all(PARKS.map(async p=>{const r=await fetch(`https://api.themeparks.wiki/v1/entity/${p}/live`);if(!r.ok)throw Error("HTTP "+r.status);return(await r.json()).liveData}));
+    data=all;at=[Date.now(),Date.now()];err=false}
+  catch(e){console.warn("Relevé impossible",e);err=true}
+  draw()}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.p)park=+b.dataset.p;if(b.dataset.s){const i=b.dataset.s;stars=stars.includes(i)?stars.filter(x=>x!==i):[...stars,i];try{localStorage.setItem("stars",JSON.stringify(stars))}catch{}}draw()});
+load();setInterval(()=>document.hidden||load(),60000);document.addEventListener("visibilitychange",()=>document.hidden||load());
+}
+</script></body></html>
